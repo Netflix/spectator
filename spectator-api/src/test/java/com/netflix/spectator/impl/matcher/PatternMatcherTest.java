@@ -77,6 +77,43 @@ public class PatternMatcherTest extends AbstractPatternMatcherTest {
   }
 
   @Test
+  public void rangeBounds() {
+    for (String p : new String[] {"^cass_[i-o]", "(^cass_[i-o])", "^cass_[i-o]+",
+        "^cass_[i-o]{2,5}", "^cass_[i-o][^x]"}) {
+      Assertions.assertArrayEquals(new String[] {"cass_i", "cass_p"},
+          PatternMatcher.compile(p).rangeBounds(), p);
+    }
+    Assertions.assertArrayEquals(new String[] {"0", ":"},
+        PatternMatcher.compile("^[0-9]").rangeBounds());
+    Assertions.assertArrayEquals(new String[] {"m.n", "m.{"},
+        PatternMatcher.compile("^m\\.[n-z]").rangeBounds());
+    Assertions.assertArrayEquals(new String[] {"app_a", "app_{"},
+        PatternMatcher.compile("^app_[amz]").rangeBounds());
+    Assertions.assertArrayEquals(new String[] {"\u007e", "\u0080"},
+        PatternMatcher.compile("^[\\x7e-\\x7f]").rangeBounds());
+  }
+
+  @Test
+  public void rangeBoundsUnsupportedPrefix() {
+    for (String p : new String[] {"cass_[i-o]", "^cass_[i-o]?", "^cass_[i-o]*", "^cass_[i-o]{0,2}",
+        "^(cass_[i-o])?", "^cass_x?[i-o]", "^cass.[i-o]", "^cass_[^i-o]", "^cass_[é-ê]",
+        "(?i)^cass_[i-o]", "^cass_[i-o]|^x"}) {
+      Assertions.assertNull(PatternMatcher.compile(p).rangeBounds(), p);
+    }
+  }
+
+  @Test
+  public void rangeBoundsExpressionLeaves() {
+    PatternMatcher m = PatternMatcher.compile("^cass_[i-o][^x]|^app_[a-c]");
+    Assertions.assertArrayEquals(new String[] {"cass_i", "cass_p"},
+        m.expandOrClauses(10).get(0).rangeBounds());
+    PatternExpr.Or expr = (PatternExpr.Or) m.toPatternExpr(10);
+    PatternMatcher leaf = ((PatternExpr.Regex) expr.exprs().get(0)).matcher();
+    Assertions.assertArrayEquals(new String[] {"cass_i", "cass_p"}, leaf.rangeBounds());
+    Assertions.assertNull(leaf.ignoreCase().rangeBounds());
+  }
+
+  @Test
   public void repeatStepBackWithLoneSurrogate() {
     // A lone surrogate in the pattern used to match half of a pair in the input, so the
     // position for fewer repetitions could not be found by stepping back by code points. That

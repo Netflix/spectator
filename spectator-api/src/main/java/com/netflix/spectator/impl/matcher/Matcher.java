@@ -85,6 +85,11 @@ interface Matcher extends PatternMatcher {
     return PatternUtils.toSqlPattern(this);
   }
 
+  @Override
+  default String[] rangeBounds() {
+    return PatternUtils.rangeBounds(this);
+  }
+
   /** Cast the matcher to type {@code T}. */
   @SuppressWarnings("unchecked")
   default <T> T as() {

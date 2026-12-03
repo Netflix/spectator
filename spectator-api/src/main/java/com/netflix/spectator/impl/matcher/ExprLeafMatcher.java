@@ -77,6 +77,11 @@ final class ExprLeafMatcher implements PatternMatcher, Serializable {
   }
 
   @Override
+  public String[] rangeBounds() {
+    return matcher.rangeBounds();
+  }
+
+  @Override
   public String containedString() {
     return matcher.containedString();
   }
