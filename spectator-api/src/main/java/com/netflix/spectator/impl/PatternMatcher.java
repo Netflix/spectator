@@ -121,6 +121,21 @@ public interface PatternMatcher {
   }
 
   /**
+   * Returns a range that contains all strings matching the pattern, or null if unavailable.
+   * Values within the range still need to be matched against the pattern. The bounds share
+   * the literal prefix of the pattern and differ from it by a single ASCII character, so the
+   * range is also valid for the UTF-8 byte order used by many data stores.
+   *
+   * <p>Currently this recognizes start-anchored patterns with a literal prefix followed by
+   * a required ASCII character class, e.g. {@code ^cass_[i-o]} returns
+   * {@code [cass_i, cass_p)}. For alternatives, use {@link #expandOrClauses(int)}
+   * and inspect each clause separately. Ignore-case patterns return null.</p>
+   */
+  default StringRange rangeBounds() {
+    return null;
+  }
+
+  /**
    * Returns a fixed string that is contained within matching results for the pattern if one
    * is available. This can be used with indexed data to help select a subset of values that
    * are possible matches. If the pattern does not have a fixed sub-string, then null will be
@@ -261,6 +276,8 @@ public interface PatternMatcher {
    * with AND, OR, and NOT to have the same matching behavior as the original regex pattern.
    * This can be useful when working with data stores that have more restricted pattern matching
    * support such as RE2.
+   * Trailing lookaheads such as {@code (?!ab|cd)} can be rewritten even after a
+   * variable-length prefix.
    *
    * @param max
    *     Maximum size of the expanded OR list which is needed as part of simplifying the

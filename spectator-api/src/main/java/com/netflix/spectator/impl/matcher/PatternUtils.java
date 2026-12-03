@@ -15,9 +15,9 @@
  */
 package com.netflix.spectator.impl.matcher;
 
-import com.netflix.spectator.impl.AsciiSet;
 import com.netflix.spectator.impl.PatternExpr;
 import com.netflix.spectator.impl.PatternMatcher;
+import com.netflix.spectator.impl.StringRange;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -39,14 +39,6 @@ import java.util.function.Function;
  * It is subject to change without notice.</b></p>
  */
 public final class PatternUtils {
-
-  /**
-   * Maximum number of characters for a negative lookahead that will be inlined. Each
-   * character adds a level of nesting to the rewritten pattern, so long lookaheads could
-   * overflow the stack when processing the matcher or exceed the nesting limits of other
-   * regex engines.
-   */
-  private static final int MAX_INLINE_LOOKAHEAD_LENGTH = 100;
 
   private PatternUtils() {
   }
@@ -1317,90 +1309,10 @@ public final class PatternUtils {
       }
       return changed ? SeqMatcher.create(ms) : matcher;
     } else if (matcher instanceof NegativeLookaheadMatcher && !fixed && restAny) {
-      Matcher m = negateCharSeq(matcher.<NegativeLookaheadMatcher>as().matcher());
+      Matcher m = matcher.<NegativeLookaheadMatcher>as().complement();
       return m == null ? matcher : m;
     } else {
       return matcher;
-    }
-  }
-
-  /**
-   * Create a matcher for anything other than the sequence of characters matched by the
-   * lookahead, or null if the lookahead is not a sequence of single character matchers or
-   * is longer than {@link #MAX_INLINE_LOOKAHEAD_LENGTH}. It will also be null if a class in
-   * the lookahead matches every code point, as the inverted class would be empty. The end of
-   * the string is also allowed as the lookahead would not match.
-   */
-  private static Matcher negateCharSeq(Matcher matcher) {
-    List<CharClassMatcher> classes = new ArrayList<>();
-    if (!charClasses(matcher, classes)
-        || classes.isEmpty()
-        || classes.size() > MAX_INLINE_LOOKAHEAD_LENGTH) {
-      return null;
-    }
-    Matcher tail = null;
-    for (int i = classes.size() - 1; i >= 0; --i) {
-      CharClassMatcher cls = classes.get(i);
-      List<Matcher> alternatives = new ArrayList<>(3);
-      alternatives.add(EndMatcher.INSTANCE);
-      if (cls != null) {
-        // The folded set is inverted as well so that if the case is ignored later, [^b]
-        // will match neither 'b' nor 'B'.
-        CharClassMatcher m = new CharClassMatcher(
-            cls.set().invert(), cls.foldedSet().invert(), false, cls.nonAscii().invert());
-        if (m.isEmpty()) {
-          return null;
-        }
-        alternatives.add(m);
-      }
-      if (tail != null) {
-        Matcher m = (cls == null) ? AnyMatcher.INSTANCE : cls;
-        alternatives.add(SeqMatcher.create(m, tail));
-      }
-      tail = OrMatcher.create(alternatives);
-    }
-    return tail;
-  }
-
-  /**
-   * Add a class for the characters at each position of the matcher. A null entry is used
-   * for any character. Returns false if the matcher is not a sequence of single character
-   * matchers. For ignore case, the sets will include both cases so that the inverted set
-   * will be correct. The classes will not ignore case, but keep the folded set so the
-   * case can be ignored later.
-   */
-  private static boolean charClasses(Matcher matcher, List<CharClassMatcher> classes) {
-    if (matcher instanceof CharSeqMatcher) {
-      CharSeqMatcher m = matcher.as();
-      String pattern = m.pattern();
-      for (int i = 0; i < pattern.length(); ++i) {
-        char c = pattern.charAt(i);
-        if (c >= 128) {
-          return false;
-        }
-        AsciiSet set = AsciiSet.fromPattern(Character.toString(c));
-        classes.add(new CharClassMatcher(
-            m.isIgnoreCase() ? CharClassMatcher.withOtherCase(set) : set));
-      }
-      return true;
-    } else if (matcher instanceof CharClassMatcher) {
-      CharClassMatcher m = matcher.as();
-      classes.add(m.isIgnoreCase()
-          ? new CharClassMatcher(m.foldedSet(), m.foldedSet(), false, m.nonAscii())
-          : m);
-      return true;
-    } else if (matcher instanceof AnyMatcher) {
-      classes.add(null);
-      return true;
-    } else if (matcher instanceof SeqMatcher) {
-      for (Matcher m : matcher.<SeqMatcher>as().matchers()) {
-        if (!charClasses(m, classes)) {
-          return false;
-        }
-      }
-      return true;
-    } else {
-      return false;
     }
   }
 
@@ -1836,6 +1748,45 @@ public final class PatternUtils {
     }
 
     return false;
+  }
+
+  /** Returns conservative bounds from a required ASCII class at the start of a pattern. */
+  static StringRange rangeBounds(Matcher matcher) {
+    if (!(matcher instanceof SeqMatcher) || !matcher.isStartAnchored()) {
+      return null;
+    }
+    // The optimizer combines leading literals into a StartsWithMatcher.
+    Matcher first = head(matcher);
+    String prefix;
+    if (first instanceof StartsWithMatcher && !first.<StartsWithMatcher>as().isIgnoreCase()) {
+      prefix = first.prefix();
+    } else if (first instanceof StartMatcher) {
+      prefix = "";
+    } else {
+      return null;
+    }
+    Matcher required = head(tail(matcher));
+    if (required instanceof MinOrMoreMatcher) {
+      required = required.<MinOrMoreMatcher>as().repeated();
+    } else if (required instanceof RepeatMatcher && required.<RepeatMatcher>as().min() > 0) {
+      required = required.<RepeatMatcher>as().repeated();
+    }
+    if (!(required instanceof CharClassMatcher)) {
+      return null;
+    }
+    CharClassMatcher cls = required.as();
+    if (cls.isIgnoreCase() || !cls.nonAscii().isEmpty() || cls.set().isEmpty()) {
+      return null;
+    }
+    char lo = 0;
+    char hi = 127;
+    while (!cls.set().contains(lo)) {
+      ++lo;
+    }
+    while (!cls.set().contains(hi)) {
+      --hi;
+    }
+    return new StringRange(prefix + lo, prefix + (char) (hi + 1));
   }
 
   /** Returns the first matcher from a sequence. */

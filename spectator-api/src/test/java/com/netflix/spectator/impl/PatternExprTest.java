@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Pattern;
 
 public class PatternExprTest {
 
@@ -319,6 +320,65 @@ public class PatternExprTest {
     // Fixed position can still be split into a separate clause
     PatternExpr expr = PatternMatcher.compile("^foo-(?!" + lookahead + ")").toPatternExpr(50);
     Assertions.assertEquals("(NOT '^foo-" + lookahead + "' AND '^foo-')", expr.toString());
+  }
+
+  @Test
+  public void trailingNegativeLookaheadAlternatives() {
+    for (String tail : new String[] {"", ".*", ".*$"}) {
+      assertRe2Equivalent("^p+(?!ab|ac|ba)" + tail, "", "p", "pa", "pab", "pac", "pba", "pbb");
+    }
+    assertRe2Equivalent("^p+(?!ok|okay|ok)", "p", "po", "pok", "pokay", "pox");
+    assertRe2Equivalent("^pa*(?!ab|ba)", "p", "pa", "pab", "paab", "pba");
+    assertRe2Equivalent("^p.+\\.(?!active|total|ok)", "px.", "px.ok", "px.pending", "px.ok.more");
+    assertRe2Equivalent("^p+(?!éx|😀y)", "pé", "péx", "p😀", "p😀y", "p😀x");
+    assertRe2Equivalent("^p+(?!a\\.|b\\-|c\\_)", "pa.", "paX", "pb-", "pc_");
+    assertRe2Equivalent("(?i)^p+(?!ab|ac|ba)", "pAB", "pAc", "pBa", "pBB");
+  }
+
+  @Test
+  public void trailingNegativeLookaheadEmptyAlternative() {
+    // An empty alternative always matches, so the lookahead can never succeed
+    for (String regex : new String[] {"^p+(?!a|)", "^p+(?!|a)", "^p+(?!)"}) {
+      PatternExpr expr = PatternMatcher.compile(regex).toPatternExpr(32);
+      Assertions.assertNotNull(expr, regex);
+      Pattern java = Pattern.compile(regex, Pattern.DOTALL);
+      for (String value : new String[] {"", "p", "pa", "pb", "px", "ppa"}) {
+        Assertions.assertEquals(java.matcher(value).find(), expr.matches(value), regex + ": " + value);
+      }
+      Assertions.assertFalse(expr.matches("p"), regex);
+    }
+  }
+
+  @Test
+  public void trailingNegativeLookaheadExpansionIsBounded() {
+    String[] alternatives = new String[10];
+    for (int i = 0; i < 10; ++i) {
+      char[] word = new char[60];
+      Arrays.fill(word, (char) ('a' + i));
+      alternatives[i] = new String(word);
+    }
+    String pattern = "^p+(?!" + String.join("|", alternatives) + ")";
+    Assertions.assertNull(PatternMatcher.compile(pattern).toPatternExpr(50));
+    Assertions.assertNull(PatternMatcher.compile("^p+(?![ab]x|[bc]y)").toPatternExpr(50));
+    Assertions.assertNull(PatternMatcher.compile("^p+(?!ab|Ac)").toPatternExpr(50));
+  }
+
+  private void assertRe2Equivalent(String regex, String... values) {
+    PatternExpr expr = PatternMatcher.compile(regex).toPatternExpr(32);
+    Assertions.assertTrue(expr instanceof PatternExpr.Regex, regex);
+    String rewritten = ((PatternExpr.Regex) expr).matcher().toString();
+    com.google.re2j.Pattern re2 = com.google.re2j.Pattern.compile(rewritten,
+        com.google.re2j.Pattern.DOTALL);
+    Pattern java = Pattern.compile(regex, Pattern.DOTALL);
+    Pattern foldedJava = Pattern.compile(regex, Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
+    PatternExpr folded = expr.ignoreCase();
+    for (String value : values) {
+      boolean expected = java.matcher(value).find();
+      String message = regex + ": " + value;
+      Assertions.assertEquals(expected, expr.matches(value), message);
+      Assertions.assertEquals(expected, re2.matcher(value).find(), message);
+      Assertions.assertEquals(foldedJava.matcher(value).find(), folded.matches(value), message);
+    }
   }
 
   @Test
