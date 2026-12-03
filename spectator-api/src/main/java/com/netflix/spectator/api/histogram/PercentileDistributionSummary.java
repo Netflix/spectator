@@ -71,12 +71,20 @@ public final class PercentileDistributionSummary implements DistributionSummary 
     //
     // The lambda needs to capture the parameters for registry, min, and max which can lead to
     // a high allocation rate for the lambda instance.
+    // The state is keyed by the normalized id so that it is consistent with the meters and
+    // with other patterns such as PolledMeter. A valid id is usually its own normalized form,
+    // so check it first to avoid normalizing on every lookup.
     Object summary = registry.state().get(id);
     if (summary == null) {
-      PercentileDistributionSummary newSummary = new PercentileDistributionSummary(registry, id, min, max);
-      summary = registry.state().putIfAbsent(id, newSummary);
+      Id key = registry.normalizeId(id);
+      summary = (key == id) ? null : registry.state().get(key);
       if (summary == null) {
-        return newSummary;
+        PercentileDistributionSummary newSummary =
+            new PercentileDistributionSummary(registry, id, min, max);
+        summary = registry.state().putIfAbsent(key, newSummary);
+        if (summary == null) {
+          return newSummary;
+        }
       }
     }
     return (summary instanceof PercentileDistributionSummary)

@@ -123,7 +123,9 @@ public final class PolledMeter {
         AbstractMeterState tuple = (AbstractMeterState) entry.getValue();
         tuple.doUpdate(registry);
         if (tuple.hasExpired()) {
-          iter.remove();
+          // Full cleanup rather than just dropping the entry, so the polling task is cancelled
+          // and any cleanup actions run.
+          tuple.cleanup(registry);
         }
       }
     }
@@ -136,7 +138,7 @@ public final class PolledMeter {
    * {@link Builder#monitorValue(Object, ToDoubleFunction)} for more information.
    */
   public static void remove(Registry registry, Id id) {
-    Object obj = registry.state().get(id);
+    Object obj = registry.state().get(registry.normalizeId(id));
     if (obj instanceof AbstractMeterState) {
       ((AbstractMeterState) obj).cleanup(registry);
     }
@@ -368,11 +370,14 @@ public final class PolledMeter {
                 + "See the API docs for monitorValue for guidance on how to fix the code."));
         return null;
       }
-      final Gauge gauge = registry.gauge(id);
-      final ValueState<T> tuple = new ValueState<>(gauge);
+      // Key the state by the normalized id so it is consistent with the meter and so that
+      // cleanup and PolledMeter.remove use the same key.
+      final Id key = registry.normalizeId(id);
+      final Gauge gauge = registry.gauge(key);
+      final ValueState<T> tuple = new ValueState<>(key, gauge);
 
       ConcurrentMap<Id, Object> state = registry.state();
-      Object c = Utils.computeIfAbsent(state, id, i -> tuple);
+      Object c = Utils.computeIfAbsent(state, key, i -> tuple);
       if (!(c instanceof ValueState)) {
         Utils.propagateTypeError(registry, id, PolledMeter.class, c.getClass());
       } else {
@@ -515,11 +520,14 @@ public final class PolledMeter {
                 + "fix the code."));
         return null;
       }
-      final Counter counter = registry.counter(id);
-      final CounterState<T> tuple = new CounterState<>(counter);
+      // Key the state by the normalized id so it is consistent with the meter and so that
+      // cleanup and PolledMeter.remove use the same key.
+      final Id key = registry.normalizeId(id);
+      final Counter counter = registry.counter(key);
+      final CounterState<T> tuple = new CounterState<>(key, counter);
 
       ConcurrentMap<Id, Object> state = registry.state();
-      Object c = Utils.computeIfAbsent(state, id, i -> tuple);
+      Object c = Utils.computeIfAbsent(state, key, i -> tuple);
       if (!(c instanceof CounterState)) {
         Utils.propagateTypeError(registry, id, PolledMeter.class, c.getClass());
       } else {
@@ -603,8 +611,10 @@ public final class PolledMeter {
     Preconditions.checkNotNull(registry, "registry");
     try {
       Preconditions.checkNotNull(registry, "meter");
+      // Keyed by the normalized id, the same as the other polled meter types, so that
+      // PolledMeter.remove, which looks up the normalized id, can find the entry.
       ConcurrentMap<Id, Object> state = registry.state();
-      Object c = Utils.computeIfAbsent(state, meter.id(), MeterState::new);
+      Object c = Utils.computeIfAbsent(state, registry.normalizeId(meter.id()), MeterState::new);
       if (!(c instanceof MeterState)) {
         Utils.propagateTypeError(registry, meter.id(), MeterState.class, c.getClass());
       } else {
@@ -676,7 +686,7 @@ public final class PolledMeter {
 
     /** Cleanup any state associated with this meter and stop polling. */
     void cleanup(Registry registry) {
-      registry.state().remove(id());
+      registry.state().remove(id(), this);
       close();
     }
 
@@ -741,12 +751,14 @@ public final class PolledMeter {
 
   /** Keep track of the object reference, counter, and other associated bookkeeping info. */
   static final class ValueState<T> extends AbstractMeterState {
+    private final Id id;
     private final Gauge gauge;
     private final ConcurrentLinkedQueue<ValueEntry<T>> pairs;
 
     /** Create new instance. */
-    ValueState(Gauge gauge) {
+    ValueState(Id id, Gauge gauge) {
       super();
+      this.id = id;
       this.gauge = gauge;
       this.pairs = new ConcurrentLinkedQueue<>();
     }
@@ -756,7 +768,7 @@ public final class PolledMeter {
     }
 
     @Override protected Id id() {
-      return gauge.id();
+      return id;
     }
 
     @Override protected boolean hasExpired() {
@@ -865,12 +877,14 @@ public final class PolledMeter {
 
   /** Keep track of the object reference, counter, and other associated bookkeeping info. */
   static final class CounterState<T> extends AbstractMeterState {
+    private final Id id;
     private final Counter counter;
     private final ConcurrentLinkedQueue<CounterEntry<T>> entries;
 
     /** Create new instance. */
-    CounterState(Counter counter) {
+    CounterState(Id id, Counter counter) {
       super();
+      this.id = id;
       this.counter = counter;
       this.entries = new ConcurrentLinkedQueue<>();
     }
@@ -880,7 +894,7 @@ public final class PolledMeter {
     }
 
     @Override protected Id id() {
-      return counter.id();
+      return id;
     }
 
     @Override protected boolean hasExpired() {

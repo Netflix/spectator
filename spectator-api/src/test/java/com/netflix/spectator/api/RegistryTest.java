@@ -15,6 +15,10 @@
  */
 package com.netflix.spectator.api;
 
+import com.netflix.spectator.api.histogram.PercentileDistributionSummary;
+import com.netflix.spectator.api.histogram.PercentileTimer;
+import com.netflix.spectator.api.patterns.DistinctCountSketch;
+import com.netflix.spectator.api.patterns.IntervalCounter;
 import com.netflix.spectator.api.patterns.PolledMeter;
 import com.netflix.spectator.impl.SwapMeter;
 import org.junit.jupiter.api.Assertions;
@@ -71,6 +75,95 @@ public class RegistryTest {
     Counter c2 = r.counter(id);
     Assertions.assertEquals(1, r.normalizationCount);
     Assertions.assertSame(unwrap(c1), unwrap(c2));
+  }
+
+  @Test
+  public void normalizeId() {
+    NormalizingRegistry r = new NormalizingRegistry(clock);
+    Id valid = r.createId("test", "k", "v");
+    Assertions.assertSame(valid, r.normalizeId(valid));
+
+    Id invalid = r.createId("test/counter", "k", "v");
+    Id expected = r.createId("test_counter", "k", "v");
+    Assertions.assertEquals(expected, r.normalizeId(invalid));
+    Assertions.assertEquals(r.counter(invalid).id(), r.normalizeId(invalid));
+
+    Assertions.assertSame(NoopId.INSTANCE, r.normalizeId(NoopId.INSTANCE));
+    Assertions.assertNull(r.normalizeId(null));
+  }
+
+  @Test
+  public void normalizeIdDefault() {
+    Registry r = new NoopRegistry();
+    Id id = r.createId("test/counter");
+    Assertions.assertSame(id, r.normalizeId(id));
+  }
+
+  @Test
+  public void normalizeIdExtendedRegistry() {
+    NormalizingRegistry r = new NormalizingRegistry(clock);
+    @SuppressWarnings("deprecation")
+    ExtendedRegistry ext = new ExtendedRegistry(r);
+    Id invalid = r.createId("test/counter", "k", "v");
+    Assertions.assertEquals(r.normalizeId(invalid), ext.normalizeId(invalid));
+  }
+
+  @Test
+  public void patternStateKeyedByNormalizedId() {
+    NormalizingRegistry r = new NormalizingRegistry(clock);
+    Id raw = r.createId("test/pattern", "k", "v");
+    Id clean = r.normalizeId(raw);
+    List<Runnable> patterns = new ArrayList<>();
+    patterns.add(() -> {
+      IntervalCounter.get(r, raw);
+      IntervalCounter.get(r, clean);
+    });
+    patterns.add(() -> {
+      com.netflix.spectator.api.patterns.LongTaskTimer.get(r, raw);
+      com.netflix.spectator.api.patterns.LongTaskTimer.get(r, clean);
+    });
+    patterns.add(() -> {
+      PercentileTimer.get(r, raw);
+      PercentileTimer.get(r, clean);
+    });
+    patterns.add(() -> {
+      PercentileDistributionSummary.get(r, raw);
+      PercentileDistributionSummary.get(r, clean);
+    });
+    patterns.add(() -> {
+      DistinctCountSketch.get(r, raw);
+      DistinctCountSketch.get(r, clean);
+    });
+    for (Runnable p : patterns) {
+      p.run();
+      // Both forms of the id share a single entry, keyed by the normalized id. Polled meters
+      // created by the pattern itself are keyed by their own ids, so only check the base id.
+      Assertions.assertTrue(r.state().containsKey(clean));
+      Assertions.assertFalse(r.state().containsKey(raw));
+      PolledMeter.removeAll(r);
+      r.state().clear();
+    }
+  }
+
+  @Test
+  public void polledMeterRemoveWithNormalizedId() {
+    NormalizingRegistry r = new NormalizingRegistry(clock);
+    Id invalid = r.createId("test/gauge", "k", "v");
+    PolledMeter.using(r).withId(invalid).monitorValue(new AtomicLong(42));
+    Assertions.assertEquals(1, r.state().size());
+    PolledMeter.remove(r, invalid);
+    Assertions.assertEquals(0, r.state().size());
+  }
+
+  @Test
+  @SuppressWarnings("deprecation")
+  public void polledMeterRemoveRegisteredMeterWithNormalizedId() {
+    NormalizingRegistry r = new NormalizingRegistry(clock);
+    Id invalid = r.createId("test/meter", "k", "v");
+    r.register(new DefaultCounter(clock, invalid));
+    Assertions.assertEquals(1, r.state().size());
+    PolledMeter.remove(r, invalid);
+    Assertions.assertEquals(0, r.state().size());
   }
 
   @Test
