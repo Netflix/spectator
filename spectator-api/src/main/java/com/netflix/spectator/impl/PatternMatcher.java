@@ -121,17 +121,17 @@ public interface PatternMatcher {
   }
 
   /**
-   * Returns an inclusive lower bound and exclusive upper bound for matching strings as a
-   * two-element array, or null if unavailable. Bounds use {@link String#compareTo(String)}
-   * order. Values within the bounds still need to be matched against the pattern.
+   * Returns a range that contains all strings matching the pattern, or null if unavailable.
+   * Values within the range still need to be matched against the pattern. The bounds share
+   * the literal prefix of the pattern and differ from it by a single ASCII character, so the
+   * range is also valid for the UTF-8 byte order used by many data stores.
    *
    * <p>Currently this recognizes start-anchored patterns with a literal prefix followed by
    * a required ASCII character class, e.g. {@code ^cass_[i-o]} returns
-   * {@code ["cass_i", "cass_p"]}. For alternatives, use {@link #expandOrClauses(int)}
+   * {@code [cass_i, cass_p)}. For alternatives, use {@link #expandOrClauses(int)}
    * and inspect each clause separately. Ignore-case patterns return null.</p>
    */
-  @SuppressWarnings("PMD.ReturnEmptyCollectionRatherThanNull")
-  default String[] rangeBounds() {
+  default StringRange rangeBounds() {
     return null;
   }
 

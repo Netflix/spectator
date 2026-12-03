@@ -17,6 +17,7 @@ package com.netflix.spectator.impl.matcher;
 
 import com.netflix.spectator.impl.PatternExpr;
 import com.netflix.spectator.impl.PatternMatcher;
+import com.netflix.spectator.impl.StringRange;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -80,16 +81,16 @@ public class PatternMatcherTest extends AbstractPatternMatcherTest {
   public void rangeBounds() {
     for (String p : new String[] {"^cass_[i-o]", "(^cass_[i-o])", "^cass_[i-o]+",
         "^cass_[i-o]{2,5}", "^cass_[i-o][^x]"}) {
-      Assertions.assertArrayEquals(new String[] {"cass_i", "cass_p"},
+      Assertions.assertEquals(new StringRange("cass_i", "cass_p"),
           PatternMatcher.compile(p).rangeBounds(), p);
     }
-    Assertions.assertArrayEquals(new String[] {"0", ":"},
+    Assertions.assertEquals(new StringRange("0", ":"),
         PatternMatcher.compile("^[0-9]").rangeBounds());
-    Assertions.assertArrayEquals(new String[] {"m.n", "m.{"},
+    Assertions.assertEquals(new StringRange("m.n", "m.{"),
         PatternMatcher.compile("^m\\.[n-z]").rangeBounds());
-    Assertions.assertArrayEquals(new String[] {"app_a", "app_{"},
+    Assertions.assertEquals(new StringRange("app_a", "app_{"),
         PatternMatcher.compile("^app_[amz]").rangeBounds());
-    Assertions.assertArrayEquals(new String[] {"\u007e", "\u0080"},
+    Assertions.assertEquals(new StringRange("\u007e", "\u0080"),
         PatternMatcher.compile("^[\\x7e-\\x7f]").rangeBounds());
   }
 
@@ -105,11 +106,11 @@ public class PatternMatcherTest extends AbstractPatternMatcherTest {
   @Test
   public void rangeBoundsExpressionLeaves() {
     PatternMatcher m = PatternMatcher.compile("^cass_[i-o][^x]|^app_[a-c]");
-    Assertions.assertArrayEquals(new String[] {"cass_i", "cass_p"},
+    Assertions.assertEquals(new StringRange("cass_i", "cass_p"),
         m.expandOrClauses(10).get(0).rangeBounds());
     PatternExpr.Or expr = (PatternExpr.Or) m.toPatternExpr(10);
     PatternMatcher leaf = ((PatternExpr.Regex) expr.exprs().get(0)).matcher();
-    Assertions.assertArrayEquals(new String[] {"cass_i", "cass_p"}, leaf.rangeBounds());
+    Assertions.assertEquals(new StringRange("cass_i", "cass_p"), leaf.rangeBounds());
     Assertions.assertNull(leaf.ignoreCase().rangeBounds());
   }
 

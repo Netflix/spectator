@@ -17,6 +17,7 @@ package com.netflix.spectator.impl.matcher;
 
 import com.netflix.spectator.impl.PatternExpr;
 import com.netflix.spectator.impl.PatternMatcher;
+import com.netflix.spectator.impl.StringRange;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -86,7 +87,7 @@ interface Matcher extends PatternMatcher {
   }
 
   @Override
-  default String[] rangeBounds() {
+  default StringRange rangeBounds() {
     return PatternUtils.rangeBounds(this);
   }
 

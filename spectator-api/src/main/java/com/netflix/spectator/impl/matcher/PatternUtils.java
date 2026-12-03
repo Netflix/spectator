@@ -17,6 +17,7 @@ package com.netflix.spectator.impl.matcher;
 
 import com.netflix.spectator.impl.PatternExpr;
 import com.netflix.spectator.impl.PatternMatcher;
+import com.netflix.spectator.impl.StringRange;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -1750,8 +1751,7 @@ public final class PatternUtils {
   }
 
   /** Returns conservative bounds from a required ASCII class at the start of a pattern. */
-  @SuppressWarnings("PMD.ReturnEmptyCollectionRatherThanNull")
-  static String[] rangeBounds(Matcher matcher) {
+  static StringRange rangeBounds(Matcher matcher) {
     if (!(matcher instanceof SeqMatcher) || !matcher.isStartAnchored()) {
       return null;
     }
@@ -1786,7 +1786,7 @@ public final class PatternUtils {
     while (!cls.set().contains(hi)) {
       --hi;
     }
-    return new String[] {prefix + lo, prefix + (char) (hi + 1)};
+    return new StringRange(prefix + lo, prefix + (char) (hi + 1));
   }
 
   /** Returns the first matcher from a sequence. */

@@ -336,6 +336,20 @@ public class PatternExprTest {
   }
 
   @Test
+  public void trailingNegativeLookaheadEmptyAlternative() {
+    // An empty alternative always matches, so the lookahead can never succeed
+    for (String regex : new String[] {"^p+(?!a|)", "^p+(?!|a)", "^p+(?!)"}) {
+      PatternExpr expr = PatternMatcher.compile(regex).toPatternExpr(32);
+      Assertions.assertNotNull(expr, regex);
+      Pattern java = Pattern.compile(regex, Pattern.DOTALL);
+      for (String value : new String[] {"", "p", "pa", "pb", "px", "ppa"}) {
+        Assertions.assertEquals(java.matcher(value).find(), expr.matches(value), regex + ": " + value);
+      }
+      Assertions.assertFalse(expr.matches("p"), regex);
+    }
+  }
+
+  @Test
   public void trailingNegativeLookaheadExpansionIsBounded() {
     String[] alternatives = new String[10];
     for (int i = 0; i < 10; ++i) {

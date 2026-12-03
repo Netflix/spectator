@@ -41,7 +41,16 @@ final class NegativeLookaheadMatcher implements Matcher, Serializable {
    */
   private static final int MAX_INLINE_LOOKAHEAD_LENGTH = 100;
 
-  /** Maximum total characters in the expanded alternatives of an inlined lookahead. */
+  /**
+   * Maximum number of alternatives an inlined lookahead may expand to. Alternatives can be
+   * empty, so this is limited separately from the total length.
+   */
+  private static final int MAX_INLINE_LOOKAHEAD_ALTERNATIVES = 512;
+
+  /**
+   * Maximum total characters across the expanded alternatives of an inlined lookahead. The
+   * rewritten pattern grows with the total length, not just the longest alternative.
+   */
   private static final int MAX_INLINE_LOOKAHEAD_TOTAL_LENGTH = 512;
 
   private final Matcher matcher;
@@ -60,7 +69,7 @@ final class NegativeLookaheadMatcher implements Matcher, Serializable {
    * end of the string. Returns null if the lookahead cannot be expanded within the limits.
    */
   Matcher complement() {
-    List<Matcher> branches = PatternUtils.expandOrClauses(matcher, MAX_INLINE_LOOKAHEAD_TOTAL_LENGTH);
+    List<Matcher> branches = PatternUtils.expandOrClauses(matcher, MAX_INLINE_LOOKAHEAD_ALTERNATIVES);
     if (branches == null) {
       return null;
     }

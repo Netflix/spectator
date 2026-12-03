@@ -17,6 +17,7 @@ package com.netflix.spectator.impl.matcher;
 
 import com.netflix.spectator.impl.PatternExpr;
 import com.netflix.spectator.impl.PatternMatcher;
+import com.netflix.spectator.impl.StringRange;
 
 import java.io.Serializable;
 import java.util.ArrayList;
@@ -77,7 +78,7 @@ final class ExprLeafMatcher implements PatternMatcher, Serializable {
   }
 
   @Override
-  public String[] rangeBounds() {
+  public StringRange rangeBounds() {
     return matcher.rangeBounds();
   }
 
