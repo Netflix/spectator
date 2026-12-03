@@ -195,7 +195,7 @@ public abstract class AbstractRegistry implements Registry, AutoCloseable {
    * should be called to sanitize Id values coming from the user. If it is already a valid id,
    * then it will not create a new instance.
    */
-  private Id normalizeId(Id id) {
+  private Id normalize(Id id) {
     // For a foreign Id implementation the normalization (sort/dedup plus the subclass tag
     // constraints) is cached so that ids created in a tight loop do not repeat the work. The
     // tag fixing is done inside the cache computation so the cached value is the fully
@@ -212,9 +212,10 @@ public abstract class AbstractRegistry implements Registry, AutoCloseable {
   /**
    * Hook that allows subclasses to enforce backend specific constraints on the tags of an id,
    * for example replacing characters that are not permitted by the storage layer. It is called
-   * before registering an id, and on a lookup when the original id does not already identify a
-   * registered meter, so that the meter and its measurements use the constrained form
-   * consistently. Since this is on the meter lookup and creation path, implementations must be
+   * before registering an id, on a lookup when the original id does not already identify a
+   * registered meter, and on every call to {@link #normalizeId(Id)}, so that the meter, its
+   * measurements, and related bookkeeping use the constrained form consistently. It must be
+   * idempotent. Since this is on the meter lookup and creation path, implementations must be
    * cheap and should return the same id instance when no changes are needed to avoid unnecessary
    * allocations. The default implementation returns the id unchanged.
    */
@@ -317,7 +318,7 @@ public abstract class AbstractRegistry implements Registry, AutoCloseable {
       Meter m = isDefaultId ? meters.get(id) : null;
       Id normId = id;
       if (m == null) {
-        normId = normalizeId(id);
+        normId = normalize(id);
         // A valid DefaultId was already looked up above. Avoid repeating that lookup when the
         // normalizer returns the same instance; putIfAbsent below handles a concurrent creator.
         if (!isDefaultId || normId != id) {
@@ -351,10 +352,22 @@ public abstract class AbstractRegistry implements Registry, AutoCloseable {
 
   @Override public final Meter get(Id id) {
     try {
-      return meters.get(normalizeId(id));
+      return meters.get(normalize(id));
     } catch (Exception e) {
       propagate(e);
       return null;
+    }
+  }
+
+  @Override public final Id normalizeId(Id id) {
+    if (id == null || id == NoopId.INSTANCE) {
+      return id;
+    }
+    try {
+      return normalize(id);
+    } catch (Exception e) {
+      propagate(e);
+      return id;
     }
   }
 

@@ -51,19 +51,25 @@ public final class LongTaskTimer implements com.netflix.spectator.api.LongTaskTi
   public static LongTaskTimer get(Registry registry, Id id) {
     Preconditions.checkNotNull(registry, "registry");
     Preconditions.checkNotNull(id, "id");
+    // The state is keyed by the normalized id so that it is consistent with the meters and
+    // with other patterns such as PolledMeter. A valid id is usually its own normalized form,
+    // so check it first to avoid normalizing on every lookup.
     ConcurrentMap<Id, Object> state = registry.state();
-    Object obj = Utils.computeIfAbsent(state, id, i -> {
-      LongTaskTimer timer = new LongTaskTimer(registry, id);
-      PolledMeter.using(registry)
-          .withId(id)
-          .withTag(Statistic.activeTasks)
-          .monitorValue(timer, LongTaskTimer::activeTasks);
-      PolledMeter.using(registry)
-          .withId(id)
-          .withTag(Statistic.duration)
-          .monitorValue(timer, t -> t.duration() / NANOS_PER_SECOND);
-      return timer;
-    });
+    Object obj = state.get(id);
+    if (obj == null) {
+      obj = Utils.computeIfAbsent(state, registry.normalizeId(id), i -> {
+        LongTaskTimer timer = new LongTaskTimer(registry, id);
+        PolledMeter.using(registry)
+            .withId(id)
+            .withTag(Statistic.activeTasks)
+            .monitorValue(timer, LongTaskTimer::activeTasks);
+        PolledMeter.using(registry)
+            .withId(id)
+            .withTag(Statistic.duration)
+            .monitorValue(timer, t -> t.duration() / NANOS_PER_SECOND);
+        return timer;
+      });
+    }
     if (!(obj instanceof LongTaskTimer)) {
       Utils.propagateTypeError(registry, id, LongTaskTimer.class, obj.getClass());
       obj = new LongTaskTimer(new NoopRegistry(), id);

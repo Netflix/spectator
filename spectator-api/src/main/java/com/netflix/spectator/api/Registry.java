@@ -169,6 +169,26 @@ public interface Registry extends Iterable<Meter> {
    */
   Meter get(Id id);
 
+  /**
+   * Returns the normalized form of the id that the registry uses to look up meters. Some
+   * registries enforce constraints on ids, for example replacing characters that are not
+   * permitted by the backend, so different ids can refer to the same meter. This can be used
+   * for bookkeeping, such as entries in {@link #state()}, that should be keyed the same way as
+   * the meters. Other changes a registry makes to the reported id, such as adding common tags,
+   * are not necessarily applied, so the result may not be equal to the id of the meter. The
+   * default implementation returns the id unchanged. A registry that delegates
+   * {@link #state()} to another registry should also delegate this method so that the keys
+   * stay consistent.
+   *
+   * @param id
+   *     Identifier for the meter.
+   * @return
+   *     Normalized form of the id.
+   */
+  default Id normalizeId(Id id) {
+    return id;
+  }
+
   /** Iterator for traversing the set of meters in the registry. */
   @Override Iterator<Meter> iterator();
 

@@ -86,12 +86,19 @@ public final class DistinctCountSketch implements Meter {
    * rate if the sketch is not reused at a high volume call site.
    */
   private static DistinctCountSketch computeIfAbsent(Registry registry, Id id) {
+    // The state is keyed by the normalized id so that it is consistent with the meters and
+    // with other patterns such as PolledMeter. A valid id is usually its own normalized form,
+    // so check it first to avoid normalizing on every lookup.
     Object sketch = registry.state().get(id);
     if (sketch == null) {
-      DistinctCountSketch newSketch = new DistinctCountSketch(registry, id);
-      sketch = registry.state().putIfAbsent(id, newSketch);
+      Id key = registry.normalizeId(id);
+      sketch = (key == id) ? null : registry.state().get(key);
       if (sketch == null) {
-        return newSketch;
+        DistinctCountSketch newSketch = new DistinctCountSketch(registry, id);
+        sketch = registry.state().putIfAbsent(key, newSketch);
+        if (sketch == null) {
+          return newSketch;
+        }
       }
     }
     return (sketch instanceof DistinctCountSketch)

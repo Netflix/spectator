@@ -77,12 +77,19 @@ public final class PercentileTimer implements Timer {
     //
     // The lambda needs to capture the parameters for registry, min, and max which can lead to
     // a high allocation rate for the lambda instance.
+    // The state is keyed by the normalized id so that it is consistent with the meters and
+    // with other patterns such as PolledMeter. A valid id is usually its own normalized form,
+    // so check it first to avoid normalizing on every lookup.
     Object timer = registry.state().get(id);
     if (timer == null) {
-      PercentileTimer newTimer = new PercentileTimer(registry, id, min, max);
-      timer = registry.state().putIfAbsent(id, newTimer);
+      Id key = registry.normalizeId(id);
+      timer = (key == id) ? null : registry.state().get(key);
       if (timer == null) {
-        return newTimer;
+        PercentileTimer newTimer = new PercentileTimer(registry, id, min, max);
+        timer = registry.state().putIfAbsent(key, newTimer);
+        if (timer == null) {
+          return newTimer;
+        }
       }
     }
     return (timer instanceof PercentileTimer)

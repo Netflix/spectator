@@ -91,6 +91,10 @@ public final class ExtendedRegistry implements Registry {
     return impl.get(id);
   }
 
+  @Override public Id normalizeId(Id id) {
+    return impl.normalizeId(id);
+  }
+
   @Override public Iterator<Meter> iterator() {
     return impl.iterator();
   }

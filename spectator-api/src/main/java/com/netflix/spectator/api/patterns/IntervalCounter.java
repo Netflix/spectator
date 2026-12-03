@@ -48,8 +48,15 @@ public final class IntervalCounter implements Counter {
    *    Counter instance.
    */
   public static IntervalCounter get(Registry registry, Id id) {
+    // The state is keyed by the normalized id so that it is consistent with the meters and
+    // with other patterns such as PolledMeter. A valid id is usually its own normalized form,
+    // so check it first to avoid normalizing on every lookup.
     ConcurrentMap<Id, Object> state = registry.state();
-    Object c = Utils.computeIfAbsent(state, id, i -> new IntervalCounter(registry, i));
+    Object c = state.get(id);
+    if (c == null) {
+      Id key = registry.normalizeId(id);
+      c = Utils.computeIfAbsent(state, key, i -> new IntervalCounter(registry, id));
+    }
     if (!(c instanceof IntervalCounter)) {
       Utils.propagateTypeError(registry, id, IntervalCounter.class, c.getClass());
       c = new IntervalCounter(new NoopRegistry(), id);
