@@ -37,7 +37,8 @@ public class ParserTest {
       } else if (")".equals(str)) {
         expected = "\\u0029";
       } else {
-        expected = Parser.isSpecial(i) ? "\\u" + zeroPad(i) : str;
+        // A single char is at the edge, so chars that trim removes (<= ' ') are escaped too
+        expected = Parser.isSpecial(i) || i <= ' ' ? "\\u" + zeroPad(i) : str;
       }
       Assertions.assertEquals(expected, Parser.escape(str));
     }
@@ -82,6 +83,52 @@ public class ParserTest {
     Assertions.assertEquals("x\\u005cu002c", Parser.escape("x\\u002c"));
     assertRoundTrip("a\\u002cb");
     assertRoundTrip("\\u002c");
+  }
+
+  @Test
+  public void escapeControlCharsAtEdges() {
+    // String.trim removes every char <= ' ' at the edges when the expression is read, so
+    // control characters that are not whitespace for Java must be escaped there.
+    Assertions.assertEquals("\\u0001foo", Parser.escape("\u0001foo"));
+    Assertions.assertEquals("foo\\u0001", Parser.escape("foo\u0001"));
+    Assertions.assertEquals("\\u0001\\u0002foo\\u001f\\u0000", Parser.escape("\u0001\u0002foo\u001f\u0000"));
+    Assertions.assertEquals("\\u0001\\u0002", Parser.escape("\u0001\u0002"));
+    // In the middle they are kept
+    Assertions.assertEquals("a\u0001b", Parser.escape("a\u0001b"));
+    // The whole leading/trailing run of edge chars is escaped (as Atlas does), so a control
+    // char next to a space at the edge is escaped even though the escaped space now shields it
+    Assertions.assertEquals("\\u0020\\u0001a", Parser.escape(" \u0001a"));
+    for (String v : new String[] {"\u0001foo", "foo\u0001", "\u0001", "\u0001 \u0002", "a\u0001b",
+        "\u0000\u001f x \u0001"}) {
+      assertRoundTrip(v);
+      // Reading the expression back keeps the value
+      Query q = Parser.parseQuery("k," + Parser.escape(v) + ",:eq");
+      Assertions.assertEquals(new Query.Equal("k", v), q);
+    }
+  }
+
+  @Test
+  public void escapeUnicodeSpaceWithControlCharAtEdge() {
+    // U+2003 is whitespace for Java but is not removed by trim; a control char next to it
+    // at the edge is.
+    Assertions.assertEquals("\\u2003\\u0001a", Parser.escape("\u2003\u0001a"));
+    Assertions.assertEquals("a\\u0001\\u2003", Parser.escape("a\u0001\u2003"));
+    assertRoundTrip("\u2003\u0001a");
+    Assertions.assertEquals(new Query.Equal("k", "\u2003\u0001a"),
+        Parser.parseQuery("k," + Parser.escape("\u2003\u0001a") + ",:eq"));
+  }
+
+  @Test
+  public void escapeControlCharsAtEdgesInInListAndKey() {
+    String a = "\u0001a";
+    String b = "b\u0002";
+    String in = "k,(," + Parser.escape(a) + "," + Parser.escape(b) + ",),:in";
+    Assertions.assertEquals(new Query.In("k", new java.util.HashSet<>(java.util.Arrays.asList(a, b))),
+        Parser.parseQuery(in));
+
+    String key = "\u0001key\u0003";
+    Assertions.assertEquals(new Query.Equal(key, "v"),
+        Parser.parseQuery(Parser.escape(key) + ",v,:eq"));
   }
 
   @Test
