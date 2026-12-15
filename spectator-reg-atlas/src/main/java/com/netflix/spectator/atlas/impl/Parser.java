@@ -285,6 +285,28 @@ public final class Parser {
         && isHexDigit(str.charAt(i + 5));
   }
 
+  private static boolean isEdge(char c) {
+    return c <= ' ' || Character.isWhitespace(c);
+  }
+
+  /** Index of the first char that is not removed by trim, or the length if there is none. */
+  private static int firstNonEdge(String str) {
+    int i = 0;
+    while (i < str.length() && isEdge(str.charAt(i))) {
+      ++i;
+    }
+    return i;
+  }
+
+  /** Index of the last char that is not removed by trim, or -1 if there is none. */
+  private static int lastNonEdge(String str) {
+    int i = str.length() - 1;
+    while (i >= 0 && isEdge(str.charAt(i))) {
+      --i;
+    }
+    return i;
+  }
+
   /**
    * Escape special characters in the input string to unicode escape sequences (uXXXX).
    */
@@ -300,14 +322,23 @@ public final class Parser {
       return "\\u0029";
     }
     final int length = str.length();
+    // The parser uses String.trim, which removes every char <= ' ' (including control
+    // characters that are not whitespace for Java) from the edges of a token. Those must be
+    // escaped at the edges or they are lost when the expression is read back. In the middle
+    // of the value they are kept as they are. The edge handling follows Interpreter.escape in
+    // Atlas (including treating other Java whitespace at the edge as edge). Unlike Atlas, spaces
+    // in the middle are still escaped and "/*" comment delimiters are not.
+    final int first = firstNonEdge(str);
+    final int last = lastNonEdge(str);
     StringBuilder builder = new StringBuilder(length);
     for (int i = 0; i < length;) {
       final int cp = str.codePointAt(i);
       final int len = Character.charCount(cp);
+      final boolean edge = i < first || i > last;
       // Escape special characters, and also a backslash that begins a unicode escape sequence
       // so that a value literally containing "\\uXXXX" is not decoded back into a different
       // character by unescape().
-      if (isSpecial(cp) || (cp == '\\' && beginsUnicodeEscape(str, i)))
+      if (isSpecial(cp) || (edge && cp <= ' ') || (cp == '\\' && beginsUnicodeEscape(str, i)))
         escapeCodePoint(cp, builder);
       else
         builder.appendCodePoint(cp);
