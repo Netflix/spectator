@@ -79,8 +79,9 @@ public final class PercentileBuckets {
       long base = prevPowerOf4;
       long delta = base / 3;
       int offset = (int) ((v - base) / delta);
-      int pos = offset + POWER_OF_4_INDEX[shift / 2];
-      return (pos >= BUCKET_VALUES.length - 1) ? BUCKET_VALUES.length - 1 : pos + 1;
+      int power = shift / 2;
+      // The last interval before the next power of four can be wider than delta.
+      return Math.min(POWER_OF_4_INDEX[power] + offset + 1, POWER_OF_4_INDEX[power + 1]);
     }
   }
 
@@ -301,6 +302,7 @@ public final class PercentileBuckets {
       BUCKET_VALUES[i] = buckets.get(i);
     }
 
+    powerOf4Index.add(buckets.size() - 1);
     POWER_OF_4_INDEX = new int[powerOf4Index.size()];
     for (int i = 0; i < powerOf4Index.size(); ++i) {
       POWER_OF_4_INDEX[i] = powerOf4Index.get(i);
