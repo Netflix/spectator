@@ -37,6 +37,16 @@ public class PercentileBucketsTest {
   }
 
   @Test
+  public void bucketBoundaries() {
+    long lower = 0;
+    for (long upper : PercentileBuckets.asArray()) {
+      Assertions.assertEquals(upper, PercentileBuckets.bucket(lower));
+      Assertions.assertEquals(upper, PercentileBuckets.bucket(upper - 1));
+      lower = upper;
+    }
+  }
+
+  @Test
   public void indexOfSanityCheck() {
     Random r = new Random(42);
     for (int i = 0; i < 10000; ++i) {
