@@ -693,6 +693,28 @@ public class RegistryTest {
   }
 
   @Test
+  public void staleIteratorKeepsReplacementMeter() {
+    DefaultRegistry r = new DefaultRegistry();
+    Id id = r.createId("requests");
+    r.counter(id).increment();
+    Iterator<Meter> stale = r.iterator();
+    Assertions.assertThrows(IllegalStateException.class, stale::remove);
+    Meter original = stale.next();
+
+    Iterator<Meter> cleanup = r.iterator();
+    Assertions.assertSame(original, cleanup.next());
+    cleanup.remove();
+    r.counter(id).increment(7);
+    Meter replacement = r.get(id);
+    Assertions.assertNotSame(original, replacement);
+
+    stale.remove();
+    Assertions.assertSame(replacement, r.get(id));
+    Assertions.assertEquals(7L, r.counter(id).count());
+    Assertions.assertThrows(IllegalStateException.class, stale::remove);
+  }
+
+  @Test
   public void defaultResetRemovesMeters() {
     DefaultRegistry r = newRegistry(true, 10000);
     r.counter("test").increment();
