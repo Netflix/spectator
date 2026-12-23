@@ -327,6 +327,45 @@ public class CompositeRegistryTest {
   }
 
   @Test
+  public void addDuringCounterLookup() {
+    CompositeRegistry registry = new CompositeRegistry(clock);
+    Registry added = new DefaultRegistry(clock);
+    Registry first = new ExpiringRegistry(clock) {
+      @Override protected Counter newCounter(Id id) {
+        registry.add(added);
+        return super.newCounter(id);
+      }
+    };
+    registry.add(first);
+
+    Counter counter = registry.counter("test");
+    counter.increment();
+
+    Assertions.assertEquals(1, first.counter("test").count());
+    Assertions.assertEquals(1, added.counter("test").count());
+  }
+
+  @Test
+  public void removeDuringTimerLookup() {
+    CompositeRegistry registry = new CompositeRegistry(clock);
+    Registry removed = new DefaultRegistry(clock);
+    Registry first = new ExpiringRegistry(clock) {
+      @Override protected Timer newTimer(Id id) {
+        registry.remove(removed);
+        return super.newTimer(id);
+      }
+    };
+    registry.add(first);
+    registry.add(removed);
+
+    Timer timer = registry.timer("test");
+    timer.record(1, TimeUnit.SECONDS);
+
+    Assertions.assertEquals(1, first.timer("test").count());
+    Assertions.assertEquals(0, removed.timer("test").count());
+  }
+
+  @Test
   public void meterLookupAfterRegistryChange() {
     CompositeRegistry r = new CompositeRegistry(clock);
     Registry r1 = new DefaultRegistry(clock);
