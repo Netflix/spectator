@@ -17,6 +17,7 @@ package com.netflix.spectator.api.histogram;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongFunction;
 import java.util.function.LongUnaryOperator;
@@ -320,7 +321,8 @@ public final class BucketFunctions {
 
     /** Convert the value {@code v} into a bucket label string. */
     String apply(long v) {
-      return String.format(fmt, cnv.applyAsLong(v));
+      // The label is used as a tag value, so it must not depend on the default locale
+      return String.format(Locale.ROOT, fmt, cnv.applyAsLong(v));
     }
 
     /** Return a new bucket for the specified value. */

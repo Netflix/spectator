@@ -54,7 +54,7 @@ enum LevelTag implements Tag {
   /** Create a new instance based on a standard log4j level. */
   LevelTag(StandardLevel std) {
     this.std = std;
-    this.value = String.format("%d_%s", ordinal(), std.name());
+    this.value = ordinal() + "_" + std.name();
   }
 
   @Override public String key() {
