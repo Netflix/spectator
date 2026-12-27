@@ -34,6 +34,7 @@ import java.lang.instrument.Instrumentation;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -104,7 +105,7 @@ public final class Agent {
     if (config.hasPath("dependencies")) {
       List<String> deps = config.getStringList("dependencies");
       for (int i = 0; i < deps.size(); ++i) {
-        String prop = String.format("netflix.spectator.agent.dependency.%03d", i);
+        String prop = String.format(Locale.ROOT, "netflix.spectator.agent.dependency.%03d", i);
         System.setProperty(prop, deps.get(i));
       }
     }
