@@ -23,7 +23,8 @@ import java.util.Objects;
  * <a href="https://github.com/Netflix/iep/tree/master/iep-nflxenv#server-group-settings">server groups</a>.
  *
  * <p>Frigga is not used for the actual parsing as it is quite inefficient. See the
- * ServerGroupParsing benchmark for a comparison.</p>
+ * ServerGroupParsing benchmark for a comparison. Parsing does not check the characters of the
+ * name, see {@link #isValid()}.</p>
  */
 public class ServerGroup {
 
@@ -51,7 +52,8 @@ public class ServerGroup {
       return false;
     }
     for (int i = dN + 2; i < length; ++i) {
-      if (!Character.isDigit(asg.charAt(i))) {
+      char c = asg.charAt(i);
+      if (c < '0' || c > '9') {
         return false;
       }
     }
@@ -88,7 +90,47 @@ public class ServerGroup {
     this.dN = dN;
   }
 
-  /** Return the application for the server group or null if invalid. */
+  /**
+   * Returns true if Frigga would accept the name as a server group. Parsing does not check
+   * the characters, as that costs more than finding the parts. For a name with a character
+   * that Frigga does not allow, such as a space, the accessors return parts of the name and
+   * this method returns false. The application and stack can have letters, digits, '.' and
+   * '_'. The detail can also have '-', '~' and '^'. The application must not be empty.
+   */
+  public boolean isValid() {
+    if (d1 == 0 || asg.isEmpty()) {
+      return false;
+    }
+    // The application and stack end at the second dash, or at the end of the cluster if
+    // there isn't a detail. The first dash is skipped.
+    int nameEnd = (d2 < 0 || d2 >= dN) ? dN : d2;
+    for (int i = 0; i < nameEnd; ++i) {
+      if (i != d1 && !isNameChar(asg.charAt(i))) {
+        return false;
+      }
+    }
+    // The detail is after the second dash
+    for (int i = nameEnd + 1; i < dN; ++i) {
+      char c = asg.charAt(i);
+      if (!isNameChar(c) && c != '-' && c != '~' && c != '^') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private static boolean isNameChar(char c) {
+    return (c >= 'a' && c <= 'z')
+        || (c >= 'A' && c <= 'Z')
+        || (c >= '0' && c <= '9')
+        || c == '.'
+        || c == '_';
+  }
+
+  /**
+   * Return the application for the server group or null if it is missing. The characters are
+   * not checked, see {@link #isValid()}.
+   */
   public String app() {
     if (d1 < 0) {
       // No stack or detail is present
@@ -102,7 +144,10 @@ public class ServerGroup {
     }
   }
 
-  /** Return the cluster name for the server group or null if invalid. */
+  /**
+   * Return the cluster name for the server group or null if it is missing. The characters are
+   * not checked, see {@link #isValid()}.
+   */
   public String cluster() {
     if (d1 == 0) {
       // Application portion is empty
@@ -112,7 +157,10 @@ public class ServerGroup {
     }
   }
 
-  /** Return the server group name or null if invalid. */
+  /**
+   * Return the server group name or null if it is missing. The characters are not checked,
+   * see {@link #isValid()}.
+   */
   public String asg() {
     return (d1 != 0 && dN > 0) ? asg : null;
   }
@@ -185,7 +233,8 @@ public class ServerGroup {
 
   /** If the server group has a sequence number, then return it. Otherwise return null. */
   public String sequence() {
-    return dN == asg.length() ? null : substr(asg, dN + 1, asg.length());
+    // An empty application is not a server group, so it does not have a sequence either
+    return (d1 == 0 || dN == asg.length()) ? null : substr(asg, dN + 1, asg.length());
   }
 
   @Override public boolean equals(Object o) {

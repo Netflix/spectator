@@ -740,4 +740,85 @@ public class ServerGroupTest {
       }
     }
   }
+
+  /**
+   * The parts are the same as Frigga's for a name that Frigga accepts, and isValid is false
+   * for one that it does not.
+   */
+  private void assertSameAsFrigga(String asg) {
+    ServerGroup sg = ServerGroup.parse(asg);
+    Names frigga = Names.parseName(asg);
+    Assertions.assertEquals(frigga.getCluster() != null, sg.isValid(), "isValid: '" + asg + "'");
+    if (sg.isValid()) {
+      Assertions.assertEquals(frigga.getApp(), sg.app(), "app: '" + asg + "'");
+      Assertions.assertEquals(frigga.getCluster(), sg.cluster(), "cluster: '" + asg + "'");
+      Assertions.assertEquals(frigga.getGroup(), sg.asg(), "asg: '" + asg + "'");
+      Assertions.assertEquals(frigga.getStack(), sg.stack(), "stack: '" + asg + "'");
+      Assertions.assertEquals(frigga.getDetail(), sg.detail(), "detail: '" + asg + "'");
+      Assertions.assertEquals(frigga.getPush(), sg.sequence(), "sequence: '" + asg + "'");
+    }
+  }
+
+  @Test
+  public void invalidCharacters() {
+    String[] names = {
+        "a b", "a b-stack", "app-a b", "app-stack-a b", "app-stack-a b-v001", "app~", "app-s~",
+        "app^-stack", "app-stack^", "app-stack-de~tail", "app-stack-de^tail", "app-stack-~-^",
+        "app,", "app@x-stack", "\u00fcber", "app-st\u00e4ck", "app-stack-d\u00e9tail-v001",
+        "app-stack-detail ", " app", "app\t", "app-stack-v001 ", "app-stack-v0\u0660\u0661",
+        "app-stack-detail-v001-v002", "app-stack-de/tail", "app/stack", "app:stack"
+    };
+    for (String asg : names) {
+      assertSameAsFrigga(asg);
+    }
+  }
+
+  @Test
+  public void isValid() {
+    for (String asg : new String[] {"app", "app-stack", "app-stack-detail-v001", "a.b_c-d.e-~^-"}) {
+      Assertions.assertTrue(ServerGroup.parse(asg).isValid(), asg);
+    }
+    for (String asg : new String[] {
+        "", "-", "-stack", "-v001", "a b", "app-a b-v001", "app~-stack", "app-s~"}) {
+      Assertions.assertFalse(ServerGroup.parse(asg).isValid(), asg);
+    }
+  }
+
+  @Test
+  public void sequenceNeedsAsciiDigits() {
+    Assertions.assertNull(ServerGroup.parse("app-stack-v0\u0660\u0661").sequence());
+    Assertions.assertNull(ServerGroup.parse("-v337").sequence());
+  }
+
+  @Test
+  public void allowedCharacters() {
+    // '.' and '_' for every part, '-', '~' and '^' only in the detail, upper case
+    for (String asg : new String[] {
+        "App.1_x-Stack.2_y-De~ta^il-x1a-v001", "app-stack-a-b-c", "app--detail", "app---",
+        "a.b_c", "app-stack-~", "app-stack-^-v123456"}) {
+      assertSameAsFrigga(asg);
+      Assertions.assertNotNull(ServerGroup.parse(asg).cluster(), asg);
+    }
+  }
+
+  @Test
+  public void compatibleWithFriggaRandomCharacters() {
+    // Names built from the characters that matter: the ones that are allowed in some parts but
+    // not others, ones that are never allowed, and the dashes and digits of a sequence
+    char[] chars = {
+        'a', 'Z', '7', '.', '_', '-', '-', '-', '~', '^', ' ', ',', '@', '\u00e9', 'v', '0'
+    };
+    Random r = new Random(7);
+    for (int i = 0; i < 200_000; ++i) {
+      int length = r.nextInt(14);
+      StringBuilder builder = new StringBuilder();
+      for (int j = 0; j < length; ++j) {
+        builder.append(chars[r.nextInt(chars.length)]);
+      }
+      if (r.nextInt(4) == 0) {
+        builder.append("-v").append(100 + r.nextInt(900));
+      }
+      assertSameAsFrigga(builder.toString());
+    }
+  }
 }
