@@ -382,8 +382,11 @@ public class HttpRequestBuilder {
 
       try (InputStream in = (status >= 400) ? con.getErrorStream() : con.getInputStream()) {
         // For HEAD and 304 the content-length describes the body of the matching GET, not a
-        // body that is present in this response
-        boolean noBody = "HEAD".equals(method) || status == HttpURLConnection.HTTP_NOT_MODIFIED;
+        // body that is present in this response. A 204 never has a body either, so a
+        // content-length that is sent with it is not read.
+        boolean noBody = "HEAD".equals(method)
+            || status == HttpURLConnection.HTTP_NOT_MODIFIED
+            || status == HttpURLConnection.HTTP_NO_CONTENT;
         int contentLength = noBody ? 0 : con.getContentLength();
         byte[] data = readAll(in, contentLength);
         entry.withResponseContentLength(data.length);

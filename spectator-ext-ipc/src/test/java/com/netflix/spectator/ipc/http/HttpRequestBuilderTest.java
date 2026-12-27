@@ -21,7 +21,6 @@ import org.junit.jupiter.api.Test;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.UncheckedIOException;
 import java.net.ConnectException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -31,6 +30,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class HttpRequestBuilderTest {
 
@@ -198,6 +198,7 @@ public class HttpRequestBuilderTest {
 
   private void contentLengthWithoutBody(String method, int status) throws Exception {
     // Raw socket because HttpServer drops the content-length for a 304
+    AtomicReference<Throwable> failure = new AtomicReference<>();
     try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
       Thread t = new Thread(() -> {
         try (Socket socket = server.accept()) {
@@ -209,8 +210,8 @@ public class HttpRequestBuilderTest {
           }
           String res = "HTTP/1.1 " + status + " Status\r\nContent-Length: 42\r\n\r\n";
           socket.getOutputStream().write(res.getBytes(StandardCharsets.US_ASCII));
-        } catch (IOException e) {
-          throw new UncheckedIOException(e);
+        } catch (Throwable e) {
+          failure.set(e);
         }
       });
       t.start();
@@ -220,7 +221,8 @@ public class HttpRequestBuilderTest {
           .withMethod(method)
           .withRetries(0)
           .send();
-      t.join();
+      t.join(10_000);
+      Assertions.assertNull(failure.get(), "test server failed");
       Assertions.assertEquals(status, res.status());
       Assertions.assertEquals("42", res.header("Content-Length"));
       Assertions.assertEquals(0, res.entity().length);
@@ -233,8 +235,18 @@ public class HttpRequestBuilderTest {
   }
 
   @Test
+  public void headNotFoundWithContentLength() throws Exception {
+    contentLengthWithoutBody("HEAD", 404);
+  }
+
+  @Test
   public void notModifiedWithContentLength() throws Exception {
     contentLengthWithoutBody("GET", 304);
+  }
+
+  @Test
+  public void noContentWithContentLength() throws Exception {
+    contentLengthWithoutBody("GET", 204);
   }
 
   private static class TestRequestBuilder extends HttpRequestBuilder {
