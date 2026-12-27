@@ -18,10 +18,17 @@ package com.netflix.spectator.ipc.http;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
 import java.net.ConnectException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -187,6 +194,47 @@ public class HttpRequestBuilderTest {
         .allowAllHosts()
         .send();
     Assertions.assertEquals(200, res.status());
+  }
+
+  private void contentLengthWithoutBody(String method, int status) throws Exception {
+    // Raw socket because HttpServer drops the content-length for a 304
+    try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+      Thread t = new Thread(() -> {
+        try (Socket socket = server.accept()) {
+          BufferedReader in = new BufferedReader(
+              new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+          String line = in.readLine();
+          while (line != null && !line.isEmpty()) {
+            line = in.readLine();
+          }
+          String res = "HTTP/1.1 " + status + " Status\r\nContent-Length: 42\r\n\r\n";
+          socket.getOutputStream().write(res.getBytes(StandardCharsets.US_ASCII));
+        } catch (IOException e) {
+          throw new UncheckedIOException(e);
+        }
+      });
+      t.start();
+
+      URI uri = URI.create("http://127.0.0.1:" + server.getLocalPort() + "/");
+      HttpResponse res = new HttpRequestBuilder(HttpClient.DEFAULT_LOGGER, uri)
+          .withMethod(method)
+          .withRetries(0)
+          .send();
+      t.join();
+      Assertions.assertEquals(status, res.status());
+      Assertions.assertEquals("42", res.header("Content-Length"));
+      Assertions.assertEquals(0, res.entity().length);
+    }
+  }
+
+  @Test
+  public void headWithContentLength() throws Exception {
+    contentLengthWithoutBody("HEAD", 200);
+  }
+
+  @Test
+  public void notModifiedWithContentLength() throws Exception {
+    contentLengthWithoutBody("GET", 304);
   }
 
   private static class TestRequestBuilder extends HttpRequestBuilder {
