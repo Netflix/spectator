@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongFunction;
@@ -198,6 +199,18 @@ public class BucketFunctionsTest {
     Assertions.assertEquals("2_E", f.apply(Long.MAX_VALUE / 4));
     Assertions.assertEquals("4_E", f.apply(Long.MAX_VALUE / 2));
     Assertions.assertEquals("9_E", f.apply(Long.MAX_VALUE));
+  }
+
+  @Test
+  public void labelsDoNotDependOnLocale() {
+    Locale locale = Locale.getDefault(Locale.Category.FORMAT);
+    Locale.setDefault(Locale.Category.FORMAT, Locale.forLanguageTag("th-TH-u-nu-thai"));
+    try {
+      Assertions.assertEquals("07s", BucketFunctions.age(60, TimeUnit.SECONDS).apply(0L));
+      Assertions.assertEquals("0250_k", BucketFunctions.decimal(2_000_000).apply(761));
+    } finally {
+      Locale.setDefault(Locale.Category.FORMAT, locale);
+    }
   }
 
 }
