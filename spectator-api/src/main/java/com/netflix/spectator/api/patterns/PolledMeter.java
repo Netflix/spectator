@@ -708,7 +708,7 @@ public final class PolledMeter {
     }
 
     /** Schedule a task to regularly update the registry. */
-    void schedule(Registry registry, ScheduledExecutorService executor, long delay) {
+    synchronized void schedule(Registry registry, ScheduledExecutorService executor, long delay) {
       if (future == null) {
         WeakReference<AbstractMeterState> tupleRef = new WeakReference<>(this);
         if (executor == null) {
