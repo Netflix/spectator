@@ -225,7 +225,11 @@ public final class CompositeRegistry implements Registry {
   }
 
   @Override public Counter counter(Id id) {
-    return new SwapCounter(this, versionSupplier, id, newCounter(id));
+    // Construct each wrapper before resolving its delegate. This captures the version before
+    // reading the registries, so a change during lookup is visible on the next update.
+    SwapCounter meter = new SwapCounter(this, versionSupplier, id, null);
+    meter.set(newCounter(id));
+    return meter;
   }
 
   private DistributionSummary newDistributionSummary(Id id) {
@@ -247,7 +251,9 @@ public final class CompositeRegistry implements Registry {
   }
 
   @Override public DistributionSummary distributionSummary(Id id) {
-    return new SwapDistributionSummary(this, versionSupplier, id, newDistributionSummary(id));
+    SwapDistributionSummary meter = new SwapDistributionSummary(this, versionSupplier, id, null);
+    meter.set(newDistributionSummary(id));
+    return meter;
   }
 
   private Timer newTimer(Id id) {
@@ -269,7 +275,9 @@ public final class CompositeRegistry implements Registry {
   }
 
   @Override public Timer timer(Id id) {
-    return new SwapTimer(this, versionSupplier, id, newTimer(id));
+    SwapTimer meter = new SwapTimer(this, versionSupplier, id, null);
+    meter.set(newTimer(id));
+    return meter;
   }
 
   private Gauge newGauge(Id id) {
@@ -291,7 +299,9 @@ public final class CompositeRegistry implements Registry {
   }
 
   @Override public Gauge gauge(Id id) {
-    return new SwapGauge(this, versionSupplier, id, newGauge(id));
+    SwapGauge meter = new SwapGauge(this, versionSupplier, id, null);
+    meter.set(newGauge(id));
+    return meter;
   }
 
   private Gauge newMaxGauge(Id id) {
@@ -316,7 +326,9 @@ public final class CompositeRegistry implements Registry {
     // SwapMaxGauge rather than SwapGauge: the wrapper resolves through its own lookup(), so a
     // SwapGauge here would resolve as a plain gauge and start reporting the last value written
     // rather than the max.
-    return new SwapMaxGauge(this, versionSupplier, id, newMaxGauge(id));
+    SwapMaxGauge meter = new SwapMaxGauge(this, versionSupplier, id, null);
+    meter.set(newMaxGauge(id));
+    return meter;
   }
 
   @Override public Meter get(Id id) {
