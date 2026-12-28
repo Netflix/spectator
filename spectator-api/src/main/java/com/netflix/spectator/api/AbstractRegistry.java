@@ -382,10 +382,10 @@ public abstract class AbstractRegistry implements Registry, AutoCloseable {
    * {@code close()} and {@code reset()} drain the map through it, so doing it here rather than
    * in each caller keeps the mark and the removal together.
    *
-   * <p>Iterates the values, so there is nothing to allocate per meter, and delegates the removal
-   * itself unchanged. The mark is the only thing added.</p>
+   * <p>Iterate the values to avoid allocating an entry per meter. A concurrent cleanup
+   * may have removed and re-registered the same id since next() returned.</p>
    */
-  private static final class MarkingIterator implements Iterator<Meter> {
+  private final class MarkingIterator implements Iterator<Meter> {
 
     private final Iterator<Meter> delegate;
     private Meter current;
@@ -404,15 +404,14 @@ public abstract class AbstractRegistry implements Registry, AutoCloseable {
     }
 
     @Override public void remove() {
-      // Delegated first, so the entry is gone before the meter is told: nothing can see the mark
-      // and still find the meter registered. The delegate also keeps the IllegalStateException
-      // behaviour for remove() before next() or a repeated remove().
-      delegate.remove();
       Meter removed = current;
-      // Dropped before the mark so the iterator does not pin the meter it just removed. The
-      // delegate, not this field, is what enforces the IllegalStateException on a repeated
-      // remove(), so clearing it here does not weaken that check.
+      if (removed == null) {
+        throw new IllegalStateException();
+      }
       current = null;
+      // The map iterator removes by key alone. Only remove the instance we observed,
+      // even when a replacement compares equal to it.
+      meters.computeIfPresent(removed.id(), (id, meter) -> meter == removed ? null : meter);
       markRemoved(removed);
     }
   }
