@@ -178,6 +178,43 @@ public class PercentileBucketsTest {
   }
 
   @Test
+  public void p100WhenCumulativePercentageRoundsDown() {
+    long[] counts = new long[PercentileBuckets.length()];
+    counts[1] = 500_000_000_000_001L;
+    Assertions.assertEquals(2.0, PercentileBuckets.percentile(counts, 100.0));
+  }
+
+  @Test
+  public void p100WhenCumulativePercentageRoundsUpEarly() {
+    long[] counts = new long[PercentileBuckets.length()];
+    counts[1] = 1L << 53;
+    counts[5] = 1;
+    double[] pcts = {50.0, 100.0, 100.0};
+    double[] results = new double[pcts.length];
+    PercentileBuckets.percentiles(counts, pcts, results);
+    Assertions.assertArrayEquals(new double[] {1.5, 6.0, 6.0}, results);
+
+    // The last occupied bucket is still known even if the sum overflows.
+    counts[1] = Long.MAX_VALUE;
+    Assertions.assertEquals(6.0, PercentileBuckets.percentile(counts, 100.0));
+  }
+
+  @Test
+  public void p100WhenLastWeightIsSmall() {
+    double[] weights = new double[PercentileBuckets.length()];
+    weights[1] = 1.0;
+    weights[5] = 1e-18;
+    Assertions.assertEquals(6.0, PercentileBuckets.percentile(weights, 100.0));
+  }
+
+  @Test
+  public void p100WithNoSamples() {
+    int n = PercentileBuckets.length();
+    Assertions.assertTrue(Double.isNaN(PercentileBuckets.percentile(new long[n], 100.0)));
+    Assertions.assertTrue(Double.isNaN(PercentileBuckets.percentile(new double[n], 100.0)));
+  }
+
+  @Test
   public void maxLongForP100() {
     double[] counts = new double[PercentileBuckets.length()];
     counts[128] = 0.03416666826233268;
