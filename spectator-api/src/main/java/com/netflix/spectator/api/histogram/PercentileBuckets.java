@@ -110,11 +110,17 @@ public final class PercentileBuckets {
     Preconditions.checkArg(pcts.length == results.length,
         "pcts is not the same size as results array");
 
+    int lastNonZeroIdx = -1;
     long total = 0L;
-    for (long c : counts) {
-      total += c;
+    for (int i = 0; i < counts.length; ++i) {
+      total += counts[i];
+      if (counts[i] > 0L) {
+        lastNonZeroIdx = i;
+      }
     }
 
+    double max = lastNonZeroIdx < 0 ? Double.NaN : BUCKET_VALUES[lastNonZeroIdx];
+    int limit = fillP100(pcts, results, max);
     int pctIdx = 0;
 
     long prev = 0;
@@ -124,7 +130,7 @@ public final class PercentileBuckets {
       long next = prev + counts[i];
       double nextP = 100.0 * next / total;
       long nextB = BUCKET_VALUES[i];
-      while (pctIdx < pcts.length && nextP >= pcts[pctIdx]) {
+      while (pctIdx < limit && nextP >= pcts[pctIdx]) {
         double f = (pcts[pctIdx] - prevP) / (nextP - prevP);
         if (Double.isNaN(f))
           results[pctIdx] = 0.0;
@@ -132,7 +138,7 @@ public final class PercentileBuckets {
           results[pctIdx] = f * (nextB - prevB) + prevB;
         ++pctIdx;
       }
-      if (pctIdx >= pcts.length) break;
+      if (pctIdx >= limit) break;
       prev = next;
       prevP = nextP;
       prevB = nextB;
@@ -140,7 +146,7 @@ public final class PercentileBuckets {
 
     double nextP = 100.0;
     long nextB = Long.MAX_VALUE;
-    while (pctIdx < pcts.length) {
+    while (pctIdx < limit) {
       double f = (pcts[pctIdx] - prevP) / (nextP - prevP);
       results[pctIdx] = f * (nextB - prevB) + prevB;
       ++pctIdx;
@@ -196,6 +202,8 @@ public final class PercentileBuckets {
       }
     }
 
+    double max = total > 0.0 ? BUCKET_VALUES[lastNonZeroIdx] : Double.NaN;
+    int limit = fillP100(pcts, results, max);
     int pctIdx = 0;
 
     double prev = 0.0;
@@ -205,7 +213,7 @@ public final class PercentileBuckets {
       double next = prev + counts[i];
       double nextP = 100.0 * next / total;
       long nextB = BUCKET_VALUES[i];
-      while (pctIdx < pcts.length && nextP >= pcts[pctIdx]) {
+      while (pctIdx < limit && nextP >= pcts[pctIdx]) {
         double f = (pcts[pctIdx] - prevP) / (nextP - prevP);
         if (Double.isNaN(f))
           results[pctIdx] = 0.0;
@@ -213,7 +221,7 @@ public final class PercentileBuckets {
           results[pctIdx] = f * (nextB - prevB) + prevB;
         ++pctIdx;
       }
-      if (pctIdx >= pcts.length) break;
+      if (pctIdx >= limit) break;
       prev = next;
       prevP = nextP;
       prevB = nextB;
@@ -221,7 +229,7 @@ public final class PercentileBuckets {
 
     double nextP = 100.0;
     long nextB = BUCKET_VALUES[lastNonZeroIdx];
-    while (pctIdx < pcts.length) {
+    while (pctIdx < limit) {
       double f = (pcts[pctIdx] - prevP) / (nextP - prevP);
       results[pctIdx] = f * (nextB - prevB) + prevB;
       ++pctIdx;
@@ -245,6 +253,17 @@ public final class PercentileBuckets {
     double[] results = new double[1];
     percentiles(counts, pcts, results);
     return results[0];
+  }
+
+  // Rounding can make the cumulative percentage reach 100 early or never reach it.
+  // Fill the sorted p100 requests directly and interpolate only the remaining ranks.
+  private static int fillP100(double[] pcts, double[] results, double max) {
+    int limit = pcts.length;
+    while (limit > 0 && pcts[limit - 1] == 100.0) {
+      --limit;
+      results[limit] = max;
+    }
+    return limit;
   }
 
   // Number of positions of base-2 digits to shift when iterating over the long space.
