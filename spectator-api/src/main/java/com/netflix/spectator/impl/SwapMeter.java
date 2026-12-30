@@ -117,16 +117,26 @@ public abstract class SwapMeter<T extends Meter> implements RemovableMeter {
    * over-approximation: one past its TTL but still registered resolves back to itself.</p>
    */
   public T get() {
+    // Read the published version before its delegate, in the reverse order of publish().
+    final long cachedVersion = currentVersion;
     T meter = underlying;
     // Read once and reuse: the value stored has to be the one that was compared, otherwise a
     // bump landing between the two reads is recorded as already seen.
     final long version = versionSupplier.getAsLong();
-    if (isStale(meter) || currentVersion < version) {
-      currentVersion = version;
+    if (isStale(meter) || cachedVersion < version) {
       meter = unwrap(lookup());
-      underlying = meter;
+      publish(version, meter);
     }
     return meter;
+  }
+
+  // Lookups may call into other registries. Only serialize publication, so a slow lookup
+  // cannot overwrite a newer delegate and leave it paired with the newer version.
+  private synchronized void publish(long version, T meter) {
+    if (version >= currentVersion) {
+      underlying = meter;
+      currentVersion = version;
+    }
   }
 
   /** Whether the meter has to be looked up again before it is used. */
