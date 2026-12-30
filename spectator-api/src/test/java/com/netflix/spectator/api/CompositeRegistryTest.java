@@ -346,6 +346,28 @@ public class CompositeRegistryTest {
   }
 
   @Test
+  public void overlappingRefreshesKeepTheNewerCounter() {
+    CompositeRegistry registry = new CompositeRegistry(clock);
+    Counter held = registry.counter("test");
+    Registry replacement = new DefaultRegistry(clock);
+    Registry first = new ExpiringRegistry(clock) {
+      @Override protected Counter newCounter(Id id) {
+        // Complete a second refresh before the first lookup returns.
+        registry.remove(this);
+        registry.add(replacement);
+        held.increment();
+        return super.newCounter(id);
+      }
+    };
+    registry.add(first);
+
+    held.count();
+    Assertions.assertEquals(1, replacement.counter("test").count());
+    held.increment();
+    Assertions.assertEquals(2, replacement.counter("test").count());
+  }
+
+  @Test
   public void removeDuringTimerLookup() {
     CompositeRegistry registry = new CompositeRegistry(clock);
     Registry removed = new DefaultRegistry(clock);
