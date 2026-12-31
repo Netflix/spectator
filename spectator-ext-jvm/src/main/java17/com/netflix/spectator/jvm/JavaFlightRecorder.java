@@ -90,7 +90,7 @@ public class JavaFlightRecorder {
     AtomicLong prevTotalTimeSpent = new AtomicLong();
     consume(CompilerStatistics, rs, event -> {
       long totalTimeSpent = event.getLong("totalTimeSpent");
-      totalTimeSpent = totalTimeSpent - prevTotalTimeSpent.getAndAdd(totalTimeSpent);
+      totalTimeSpent = totalTimeSpent - prevTotalTimeSpent.getAndSet(totalTimeSpent);
       compilationTime.add(totalTimeSpent / 1000.0);
     });
   }

@@ -16,16 +16,24 @@
 
 package com.netflix.spectator.jvm;
 
+import com.netflix.spectator.api.Counter;
 import com.netflix.spectator.api.DefaultRegistry;
 import com.netflix.spectator.api.Id;
 import com.netflix.spectator.api.Measurement;
 import com.netflix.spectator.api.Registry;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import jdk.jfr.consumer.RecordingStream;
 import org.junit.jupiter.api.Test;
 
+import java.io.InputStream;
+import java.time.Duration;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 
@@ -78,6 +86,70 @@ public class JavaFlightRecorderTest {
     assertEquals(7, daemonThreadCount.value());
     assertNotEquals(null, threadsStarted);
     assertEquals(12, threadsStarted.value());
+  }
+
+  @Test
+  public void compilationTimeTracksTotal() throws Exception {
+    // The event has the total time since the JVM started, so the counter should match the
+    // total reported by the most recent event, no matter how many events there have been.
+    List<Long> totals = new CopyOnWriteArrayList<>();
+    Registry registry = new DefaultRegistry();
+    ExecutorService executor = Executors.newSingleThreadExecutor();
+    try (var closable = JavaFlightRecorder.monitorDefaultEvents(registry, executor);
+         var rs = new RecordingStream()) {
+      // The shortest period of the active recordings is used, so this also speeds up the
+      // events for the recording being tested.
+      rs.enable("jdk.CompilerStatistics").withPeriod(Duration.ofMillis(100));
+      rs.onEvent("jdk.CompilerStatistics", event -> totals.add(event.getLong("totalTimeSpent")));
+      rs.startAsync();
+
+      // Trigger compilation until the total has changed several times
+      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+      while (new HashSet<>(totals).size() < 5 && System.nanoTime() < deadline) {
+        compileNewClass();
+      }
+      assertTrue(new HashSet<>(totals).size() >= 5, "not enough events: " + totals);
+
+      double expected = totals.get(totals.size() - 1) / 1000.0;
+      Counter compilationTime = registry.counter("jvm.compilation.compilationTime");
+      assertTrue(waitFor(() -> compilationTime.actualCount() >= expected - 1e-6),
+          () -> "expected at least " + expected + ", actual " + compilationTime.actualCount());
+    } finally {
+      executor.shutdownNow();
+    }
+  }
+
+  /** Load a new copy of a class and run a method enough for it to be compiled. */
+  private static void compileNewClass() throws Exception {
+    String name = HotLoop.class.getName();
+    byte[] bytes;
+    try (InputStream in = HotLoop.class.getResourceAsStream("JavaFlightRecorderTest$HotLoop.class")) {
+      bytes = in.readAllBytes();
+    }
+    ClassLoader loader = new ClassLoader(null) {
+      @Override protected Class<?> findClass(String n) {
+        return defineClass(n, bytes, 0, bytes.length);
+      }
+    };
+    obj = loader.loadClass(name).getMethod("run").invoke(null);
+  }
+
+  public static class HotLoop {
+    public static int run() {
+      int sum = 0;
+      for (int i = 0; i < 20_000; ++i) {
+        sum += step(i % 50);
+      }
+      return sum;
+    }
+
+    private static int step(int n) {
+      int sum = 0;
+      for (int i = 0; i < n; ++i) {
+        sum += i * 31 ^ sum;
+      }
+      return sum;
+    }
   }
 
   @Test
