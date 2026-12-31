@@ -217,6 +217,23 @@ public class PercentileTimerTest {
     checkBatchRecord(new NegativeCountingRegistry(), 10, 1000);
   }
 
+  @Test
+  public void largeBatchMatchesSingleRecord() {
+    Registry r = newRegistry();
+    PercentileTimer single = PercentileTimer.builder(r)
+        .withName("single").withRange(10, 1000, TimeUnit.MILLISECONDS).build();
+    PercentileTimer batch = PercentileTimer.builder(r)
+        .withName("batch").withRange(10, 1000, TimeUnit.MILLISECONDS).build();
+    long[] amounts = new long[2049];
+    for (int i = 0; i < amounts.length - 1; ++i) {
+      amounts[i] = i % 17 == 0 ? -1L : i;
+      single.record(amounts[i], TimeUnit.MILLISECONDS);
+    }
+    batch.record(amounts, amounts.length - 1, TimeUnit.MILLISECONDS);
+    Assertions.assertEquals(single.totalTime(), batch.totalTime());
+    checkBatchMatchesSingle(r, single, batch);
+  }
+
   private void checkBatchRecordPartial(Registry r, int n, int expected) {
     PercentileTimer t1 = PercentileTimer.get(r, r.createId("single"));
     PercentileTimer t2 = PercentileTimer.get(r, r.createId("batch"));

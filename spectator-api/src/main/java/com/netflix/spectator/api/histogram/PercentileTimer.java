@@ -291,14 +291,21 @@ public final class PercentileTimer implements Timer {
 
     timer.record(values, limit, unit);
 
-    // If 'n' is really large, it might pay to allocate and accumulate
-    // an array of counts, and then issue the increment() calls once per
-    // bucket. However, it also requires generating an array of ints of
-    // PercentileBuckets.length() (275 entries), ~1KB, so for the moment
-    // we defer this optimisation until someone can do the homework
-    // on where the right memory / CPU crossover is.
-    for (int i = 0; i < limit; i++) {
-      updateBucket(values[i], unit);
+    // Amortize the temporary array and scan over at least two samples per bucket.
+    if (limit < 2 * PercentileBuckets.length()) {
+      for (int i = 0; i < limit; ++i) {
+        updateBucket(values[i], unit);
+      }
+    } else {
+      int[] counts = new int[PercentileBuckets.length()];
+      for (int i = 0; i < limit; ++i) {
+        ++counts[PercentileBuckets.indexOf(restrict(unit.toNanos(values[i])))];
+      }
+      for (int i = 0; i < counts.length; ++i) {
+        if (counts[i] > 0) {
+          counterFor(i).increment(counts[i]);
+        }
+      }
     }
   }
 
