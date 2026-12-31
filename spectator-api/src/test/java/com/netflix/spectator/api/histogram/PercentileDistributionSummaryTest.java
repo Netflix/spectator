@@ -164,6 +164,23 @@ public class PercentileDistributionSummaryTest {
     checkBatchRecord(new NegativeCountingRegistry(), 10, 1000);
   }
 
+  @Test
+  public void largeBatchMatchesSingleRecord() {
+    Registry r = newRegistry();
+    PercentileDistributionSummary single = PercentileDistributionSummary.builder(r)
+        .withName("single").withRange(10, 1000).build();
+    PercentileDistributionSummary batch = PercentileDistributionSummary.builder(r)
+        .withName("batch").withRange(10, 1000).build();
+    long[] amounts = new long[2049];
+    for (int i = 0; i < amounts.length - 1; ++i) {
+      amounts[i] = i % 17 == 0 ? -1L : i;
+      single.record(amounts[i]);
+    }
+    batch.record(amounts, amounts.length - 1);
+    Assertions.assertEquals(single.totalAmount(), batch.totalAmount());
+    checkBatchMatchesSingle(r, single, batch);
+  }
+
   private void checkBatchRecordPartial(Registry r, int n, int expected) {
     PercentileDistributionSummary t1 = PercentileDistributionSummary.get(r, r.createId("single"));
     PercentileDistributionSummary t2 = PercentileDistributionSummary.get(r, r.createId("batch"));
