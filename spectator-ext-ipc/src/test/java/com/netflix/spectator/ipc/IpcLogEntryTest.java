@@ -245,6 +245,54 @@ public class IpcLogEntryTest {
   }
 
   @Test
+  public void retryUsesHeaderAfterDerivedEndpoint() {
+    entry.withUri(URI.create("/orders")).withHttpStatus(503);
+    Assertions.assertEquals("_orders", toMap(entry).get("endpoint"));
+
+    entry.resetForRetry();
+    entry.withHttpStatus(200).addResponseHeader(NetflixHeader.Endpoint.headerName(), "listOrders");
+    Assertions.assertEquals("listOrders", toMap(entry).get("endpoint"));
+  }
+
+  @Test
+  public void retryUsesNewEndpointHeader() {
+    entry.withHttpStatus(503).addResponseHeader(NetflixHeader.Endpoint.headerName(), "A");
+    Assertions.assertEquals("A", toMap(entry).get("endpoint"));
+
+    entry.resetForRetry();
+    entry.withHttpStatus(200).addResponseHeader(NetflixHeader.Endpoint.headerName(), "B");
+    Assertions.assertEquals("B", toMap(entry).get("endpoint"));
+  }
+
+  @Test
+  public void retryUsesUnknownEndpointFor404() {
+    entry.withUri(URI.create("/orders")).withHttpStatus(503);
+    Assertions.assertEquals("_orders", toMap(entry).get("endpoint"));
+
+    entry.resetForRetry();
+    entry.withHttpStatus(404);
+    Assertions.assertEquals("unknown", toMap(entry).get("endpoint"));
+  }
+
+  @Test
+  public void retryPreservesExplicitEndpoint() {
+    entry.withEndpoint("x").withHttpStatus(503);
+    Assertions.assertEquals("x", toMap(entry).get("endpoint"));
+
+    entry.resetForRetry();
+    entry.withHttpStatus(200).addResponseHeader(NetflixHeader.Endpoint.headerName(), "B");
+    Assertions.assertEquals("x", toMap(entry).get("endpoint"));
+  }
+
+  @Test
+  public void resetClearsExplicitEndpointForSubsequentRetries() {
+    entry.withEndpoint("x");
+    entry.reset();
+    entry.resetForRetry();
+    Assertions.assertEquals("unknown", toMap(entry).get("endpoint"));
+  }
+
+  @Test
   public void method() {
     String expected = IpcMethod.get.value();
     String actual = (String) entry

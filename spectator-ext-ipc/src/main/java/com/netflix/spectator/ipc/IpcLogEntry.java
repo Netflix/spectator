@@ -75,6 +75,8 @@ public final class IpcLogEntry {
   private IpcAttemptFinal attemptFinal;
 
   private String vip;
+  // Only an endpoint set by the caller should survive a retry.
+  private String explicitEndpoint;
   private String endpoint;
   private IpcMethod method;
 
@@ -324,6 +326,7 @@ public final class IpcLogEntry {
    * Set the endpoint for this request.
    */
   public IpcLogEntry withEndpoint(String endpoint) {
+    this.explicitEndpoint = endpoint;
     this.endpoint = endpoint;
     return this;
   }
@@ -623,7 +626,7 @@ public final class IpcLogEntry {
     } else if (serverNode == null && name.equalsIgnoreCase(NetflixHeader.Node.headerName())) {
       withServerNode(value);
     } else if (endpoint == null && name.equalsIgnoreCase(NetflixHeader.Endpoint.headerName())) {
-      withEndpoint(value);
+      endpoint = value;
     } else if (responseContentLength < 0L && CONTENT_LENGTH.equalsIgnoreCase(name)) {
       withResponseContentLength(parseContentLength(value));
     }
@@ -1058,6 +1061,7 @@ public final class IpcLogEntry {
     attempt = null;
     attemptFinal = null;
     vip = null;
+    explicitEndpoint = null;
     endpoint = null;
     method = null;
     clientRegion = null;
@@ -1103,6 +1107,7 @@ public final class IpcLogEntry {
     attempt = null;
     attemptFinal = null;
     vip = null;
+    endpoint = explicitEndpoint;
     serverRegion = null;
     serverZone = null;
     serverApp = null;
