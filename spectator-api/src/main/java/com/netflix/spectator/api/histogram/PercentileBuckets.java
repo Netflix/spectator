@@ -190,7 +190,7 @@ public final class PercentileBuckets {
     double total = 0.0;
     for (int i = 0; i < counts.length; ++i) {
       double c = counts[i];
-      if (c > 0.0 && Double.isFinite(c)) {
+      if (isPositiveFinite(c)) {
         total += c;
         lastNonZeroIdx = i;
       }
@@ -202,7 +202,9 @@ public final class PercentileBuckets {
     double prevP = 0.0;
     long prevB = 0;
     for (int i = 0; i <= lastNonZeroIdx; ++i) {
-      double next = prev + counts[i];
+      // Use the same counts as the total, keeping empty bucket boundaries for interpolation.
+      double c = counts[i];
+      double next = isPositiveFinite(c) ? prev + c : prev;
       double nextP = 100.0 * next / total;
       long nextB = BUCKET_VALUES[i];
       while (pctIdx < pcts.length && nextP >= pcts[pctIdx]) {
@@ -245,6 +247,10 @@ public final class PercentileBuckets {
     double[] results = new double[1];
     percentiles(counts, pcts, results);
     return results[0];
+  }
+
+  private static boolean isPositiveFinite(double count) {
+    return count > 0.0 && Double.isFinite(count);
   }
 
   // Number of positions of base-2 digits to shift when iterating over the long space.
