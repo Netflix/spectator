@@ -178,6 +178,20 @@ public class PercentileBucketsTest {
   }
 
   @Test
+  public void ignoreInvalidCountsBetweenPopulatedBuckets() {
+    double[] counts = new double[PercentileBuckets.length()];
+    counts[0] = 1.0;
+    counts[2] = 1.0;
+    double[] pcts = {25.0, 75.0};
+    double[] results = new double[pcts.length];
+    for (double invalid : new double[] {Double.NaN, Double.POSITIVE_INFINITY, -1.0}) {
+      counts[1] = invalid;
+      PercentileBuckets.percentiles(counts, pcts, results);
+      Assertions.assertArrayEquals(new double[] {0.5, 2.5}, results);
+    }
+  }
+
+  @Test
   public void maxLongForP100() {
     double[] counts = new double[PercentileBuckets.length()];
     counts[128] = 0.03416666826233268;
